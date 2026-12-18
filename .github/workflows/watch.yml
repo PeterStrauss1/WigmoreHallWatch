@@ -34,13 +34,13 @@ jobs:
           TEST_ALERT: ${{ inputs.test_alert }}
         run: python3 check.py
 
-      - name: Save status
+      - name: Save status and log
         run: |
           git config user.name "wigmore-watch"
           git config user.email "wigmore-watch@users.noreply.github.com"
-          git add state.txt
+          git add state.txt log.txt
           if ! git diff --cached --quiet; then
-            git commit -m "Status: $(cat state.txt)"
+            git commit -m "Check $(date -u +%H:%M): $(cat state.txt)"
             for i in 1 2 3; do
               git pull --rebase -X theirs && git push && exit 0
               sleep 5
