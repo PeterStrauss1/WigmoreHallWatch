@@ -1,0 +1,34 @@
+name: Wigmore ticket watch
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # every 10 minutes
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "Also send a test notification"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Wigmore Hall
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TEST_ALERT: ${{ inputs.test_alert }}
+        run: python3 check.py
+
+      - name: Save status
+        run: |
+          git config user.name "wigmore-watch"
+          git config user.email "wigmore-watch@users.noreply.github.com"
+          git add state.txt
+          git diff --cached --quiet || (git commit -m "Status: $(cat state.txt)" && git push)
