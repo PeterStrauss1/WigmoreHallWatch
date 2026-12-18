@@ -2,7 +2,7 @@ name: Wigmore ticket watch
 
 on:
   schedule:
-    - cron: "*/10 * * * *"   # every 10 minutes 
+    - cron: "*/10 * * * *"   # every 10 minutes
   workflow_dispatch:
     inputs:
       test_alert:
@@ -13,12 +13,20 @@ on:
 permissions:
   contents: write
 
+# Never let two checks run at once
+concurrency:
+  group: wigmore-watch
+  cancel-in-progress: false
+
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+
+      - name: Get latest saved status
+        run: git pull --ff-only
 
       - name: Check Wigmore Hall
         env:
@@ -31,4 +39,11 @@ jobs:
           git config user.name "wigmore-watch"
           git config user.email "wigmore-watch@users.noreply.github.com"
           git add state.txt
-          git diff --cached --quiet || (git commit -m "Status: $(cat state.txt)" && git push)
+          if ! git diff --cached --quiet; then
+            git commit -m "Status: $(cat state.txt)"
+            for i in 1 2 3; do
+              git pull --rebase -X theirs && git push && exit 0
+              sleep 5
+            done
+            echo "Could not save status (check itself ran fine)"
+          fi
