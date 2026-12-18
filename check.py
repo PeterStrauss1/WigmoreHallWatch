@@ -1,12 +1,14 @@
 """Wigmore Hall ticket watcher - checks Wigmore's own sales API and pushes
 an alert via ntfy.sh when tickets for the concert become available."""
-import os, json, pathlib, urllib.request, http.cookiejar
+import os, json, pathlib, datetime, urllib.request, http.cookiejar
 
 URL = "https://www.wigmore-hall.org.uk/whats-on/202703051300"
 PERFORMANCE_ID = 61572  # from the page's /booking/<id> link
 BASE = "https://www.wigmore-hall.org.uk"
 NTFY = os.environ.get("NTFY_TOPIC", "").strip()
 STATE = pathlib.Path("state.txt")
+LOG = pathlib.Path("log.txt")
+LOG_KEEP = 5000  # keep the most recent lines only
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 
@@ -23,9 +25,11 @@ def check():
         headers={**h, "Content-Type": "application/json", "Accept": "application/json"})
     info = json.loads(op.open(req, timeout=20).read())[0]
     print("API says:", json.dumps(info))
-    if not info.get("isSoldOut") or info.get("totalAvailableSeatsForConstituent", 0) > 0:
-        return "AVAILABLE"
-    return "SOLD_OUT"
+    seats = info.get("totalAvailableSeatsForConstituent", 0)
+    detail = f"isSoldOut={info.get('isSoldOut')} seats={seats}"
+    if not info.get("isSoldOut") or seats > 0:
+        return "AVAILABLE", detail
+    return "SOLD_OUT", detail
 
 
 def notify(title, body, urgent=False):
@@ -43,10 +47,10 @@ def main():
     if os.environ.get("TEST_ALERT") == "true":
         notify("Wigmore watcher test", "Test alert - notifications are working.")
     try:
-        state = check()
+        state, detail = check()
     except Exception as e:
         print("Check failed:", repr(e))
-        state = "ERROR"
+        state, detail = "ERROR", repr(e)[:150]
     prev = STATE.read_text().strip() if STATE.exists() else "NEW"
     print(f"previous: {prev}  now: {state}")
     if state == "AVAILABLE":
@@ -62,6 +66,18 @@ def main():
         else:
             notify(f"Wigmore status: {state}", f"Now {state}.")
     STATE.write_text(state + "\n")
+    write_log(state, prev, detail)
+
+
+def write_log(state, prev, detail):
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    trigger = os.environ.get("GITHUB_EVENT_NAME", "local")
+    line = f"{now} | {trigger:<17} | {state:<9} | was {prev:<9} | {detail}"
+    lines = LOG.read_text().splitlines() if LOG.exists() else [
+        "time | started by | status | previous | details"]
+    lines.append(line)
+    LOG.write_text("\n".join(lines[:1] + lines[1:][-LOG_KEEP:]) + "\n")
+    print("LOG:", line)
 
 
 if __name__ == "__main__":
