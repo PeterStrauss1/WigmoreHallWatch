@@ -170,3 +170,4 @@ time | started by | status | previous | details
 2026-12-19 08:35 UTC | workflow_dispatch | SOLD_OUT  | was SOLD_OUT  | isSoldOut=True seats=0
 2026-12-19 08:40 UTC | workflow_dispatch | SOLD_OUT  | was SOLD_OUT  | isSoldOut=True seats=0
 2026-12-19 08:45 UTC | workflow_dispatch | ERROR     | was SOLD_OUT  | <HTTPError 403: 'Forbidden'>
+2026-12-19 08:50 UTC | workflow_dispatch | SOLD_OUT  | was ERROR     | isSoldOut=True seats=0
